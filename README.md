@@ -1,0 +1,80 @@
+# Dữ liệu của Flash Clock
+
+Kho dữ liệu tĩnh của app Flash Clock: những tệp đổi thường hơn app, đăng bằng GitHub Pages để app tải bản mới mà
+không cần ra bản app mới. Kho này công khai: không đưa khoá, mật khẩu hay thông tin cá nhân vào bất kỳ tệp nào.
+
+## Có gì
+
+| Tệp | Là gì |
+|---|---|
+| `v1/index.json` | Danh mục: `schema` (app đọc được `1`) và `version` của từng tệp |
+| `v1/places.json` | Các sàn: trang để đo giờ của sàn, tên miền, mẫu nhận dạng link, mã chiến dịch affiliate |
+| `v1/library.json` | Thư viện link: các link có sẵn của từng sàn |
+| `v1/drops.json` | Lịch thả mã: các khung giờ thường lệ |
+| `v1/codes-shopee.json`, `v1/codes-tiki.json` | Mã đang có: mã giảm giá của shop, mỗi giờ tác vụ ghi lại |
+| `check.py` | Kiểm tra các tệp theo đúng luật app dùng khi nhận tệp |
+| `codes/` | Tác vụ lấy mã: `fetch_codes.py`, `config.json`, `test_fetch_codes.py` |
+| `.github/workflows/codes.yml` | Lịch chạy tác vụ mỗi giờ |
+
+Bản đi kèm app nằm trong kho của app, ở `core/links/src/commonMain/composeResources/files`. Các tệp catalog trùng với `v1`; tệp mã đi kèm
+app luôn rỗng (app không mang mã thật: mã hết hạn sau vài ngày).
+
+## Sửa một tệp
+
+1. Sửa tệp, rồi tăng `"version"` trong tệp đó lên 1.
+2. Ghi đúng số đó vào `v1/index.json`.
+3. Chạy `python3 check.py`. Chỉ đăng khi nó báo `all good`.
+
+App chỉ tải tệp có `version` lớn hơn bản nó đang có. Cấu trúc tệp đổi theo kiểu app cũ không đọc được thì làm thư mục
+`v2` với `schema` mới, kèm một bản app biết đọc nó; app cũ vẫn đọc `v1`.
+
+Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
+
+## App tải thế nào
+
+- Địa chỉ gốc là hằng `DATA_BASE_URL` trong
+  `core/links/src/commonMain/kotlin/com/acme/flashclock/core/links/DataFiles.kt` (đánh dấu `PHASE6-ID`), là thư mục
+  `v1` trên trang tĩnh, không có `/` ở cuối. Để trống thì app chỉ dùng bản đi kèm, không tải gì.
+- Các tệp catalog: mỗi lần app mở (`AppStartup`), tối đa 12 giờ một lần. Tệp mã: mỗi lần mở màn Mã đang có, tối đa
+  một giờ một lần (khoá riêng `data.codes.checkedAt`). Mỗi lần: tải `index.json`; với mỗi tệp có `version` lớn hơn cả
+  bản đi kèm lẫn bản đã giữ thì tải tệp, kiểm tra (`DataCheck.kt`, cùng luật với `check.py`), version trong tệp phải
+  khớp index, rồi giữ trên máy (multiplatform-settings, khoá `data.text.<tên tệp>` và `data.version.<tên tệp>`).
+- Tệp không tải được, quá 512 KB, sai luật hay lệch version thì bỏ qua: app giữ bản đã có, hoặc dùng bản đi kèm.
+- Lần đọc sau (`CatalogRepository`, `CodeRepository`) lấy bản mới hơn trong hai bản: bản đã giữ và bản đi kèm.
+- Chỉ HTTPS.
+
+## Mã giảm giá (Phase 7)
+
+- `codes/fetch_codes.py` gọi API của AccessTrade (`offers_informations`, `merchant=shopee` rồi `tikivn`, `status=1`,
+  `limit=50`, từng trang, cách nhau 1,5 giây; gặp 429 thì chờ rồi hỏi lại), đọc mỗi offer thành một mã cho mỗi coupon:
+  `id`, `shop` (tên trong `[...]`), `code`, `start`, `end` (chỉ có ngày), `link` (trang shop có mã), và điều mã cho:
+  `pct` (phần trăm) với `max` (tối đa), hoặc `cut` (số tiền), cùng `min` (đơn tối thiểu); không đọc được thì giữ nguyên
+  câu của shop ở `desc`. `link` giữ đúng như API trả (cả `ref=sansandeals`). Tệp không mang link affiliate: `aff_link`
+  của API mở ra trang 404 khi chiến dịch của sàn chưa được duyệt, nên app tự gắn khi người dùng mở, theo đúng luật ở
+  "Gắn link affiliate" dưới đây. Tệp cũ còn `wrap` (ở đầu tệp) và `aff` (ở mỗi mã) vẫn hợp lệ: app và `check.py` bỏ qua.
+- Bỏ mã đã hết hạn (theo ngày Việt Nam) và mã trùng `id`, xếp theo ngày hết hạn, sớm nhất trước, giữ tối đa `cap` mã
+  mỗi sàn (`codes/config.json`). Lần chạy của một sàn lỗi thì giữ nguyên tệp cũ của sàn đó.
+- **Vì sao `cap` là 1.000:** lần chạy thật ngày 2026-12-01 lấy được 3.850 mã Shopee và 101 mã Tiki. Mỗi mã khoảng
+  320 byte (gần nửa là link), 1.000 mã Shopee là 323 KB, dưới giới hạn 512 KB mỗi tệp của app, và app giữ tệp trong
+  bộ nhớ cài đặt của máy. Trang tĩnh nén khi gửi nên lượt tải nhỏ hơn nhiều. Danh sách xếp theo ngày hết hạn, mỗi giờ
+  làm lại, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại trước khi tăng `cap`.
+- Nguồn mã nằm sau lớp `CodeSource`: thêm mạng khác là thêm một lớp, tệp app đọc giữ nguyên.
+- Khoá chỉ đọc từ biến môi trường `ACCESSTRADE_KEY` (secret của kho), không in ra, không ghi vào tệp nào.
+- Thử: `python3 -m unittest discover -s codes -p "test_*.py"` (trang mẫu, 429, lỗi thì giữ tệp cũ, lọc, đọc mô tả).
+- Workflow `codes.yml` chạy lúc phút 17 mỗi giờ: chạy test, lấy mã, chạy `check.py`, commit thư mục `v1` nếu có đổi.
+  Một sàn lỗi thì lượt chạy báo đỏ nhưng sàn kia vẫn được đăng.
+
+## Gắn link affiliate (Phase 7)
+
+`places.json` có `affiliate` cho Shopee, Lazada, Tiki (đánh dấu `PHASE7-ID`). Số trong link của AccessTrade là id tài
+khoản, giống nhau cho mọi sàn; AccessTrade chọn chiến dịch theo tên miền của link. Vì vậy chỉ điền id cho sàn đã được
+duyệt chiến dịch: để trống thì app mở link gốc. Có id thì link sàn người dùng bấm mở (Thư viện link, "Thử mở", nút "Mở"
+và "Bắt đầu săn", "Copy mã và mở shop" ở Mã đang có) đi qua `https://go.isclix.com/deep_link/<id>?url=<link>`; mở không
+được thì mở link gốc. Không bao giờ gắn ở lần tự mở link đúng giờ và ở nút BẤM NGAY của đồng hồ nổi. Điền id: sửa
+`affiliate`, tăng version của `places.json` và index, chạy `check.py`.
+
+## Việc của chủ dự án
+
+1. Thêm secret `ACCESSTRADE_KEY` (khoá AccessTrade) ở Settings › Secrets and variables › Actions. Khoá chỉ nằm ở đó.
+2. Khi được duyệt chiến dịch của sàn nào, điền id tài khoản AccessTrade vào `affiliate` của sàn đó trong `places.json`.
+3. Mỗi lần đổi dữ liệu tay: sửa, tăng version, chạy `check.py`, rà lại xem có lộ khoá hay thông tin cá nhân không, rồi đăng.

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "comment": "Thư viện link's ready links: the marketplaces' own pages, no affiliate links (plan 8.6). TikTok Shop has no public web page in Vietnam: its three open TikTok's shop.",
+  "links": [
+    { "place": "shopee", "kind": "FlashSale", "url": "https://shopee.vn/flash_sale" },
+    { "place": "shopee", "kind": "VoucherWallet", "url": "https://shopee.vn/user/voucher-wallet" },
+    { "place": "shopee", "kind": "Cart", "url": "https://shopee.vn/cart" },
+    { "place": "lazada", "kind": "FlashSale", "url": "https://www.lazada.vn/khuyen-mai-flash-sale/" },
+    { "place": "lazada", "kind": "Vouchers", "url": "https://www.lazada.vn/voucher" },
+    { "place": "lazada", "kind": "Cart", "url": "https://cart.lazada.vn/cart" },
+    { "place": "tiktokshop", "kind": "FlashSale", "url": "https://www.tiktok.com/shop" },
+    { "place": "tiktokshop", "kind": "Vouchers", "url": "https://www.tiktok.com/shop" },
+    { "place": "tiktokshop", "kind": "Cart", "url": "https://www.tiktok.com/shop" },
+    { "place": "tiki", "kind": "HotDeals", "url": "https://tiki.vn/deal-hot" },
+    { "place": "tiki", "kind": "Vouchers", "url": "https://tiki.vn/khuyen-mai/ma-giam-gia" },
+    { "place": "tiki", "kind": "Cart", "url": "https://tiki.vn/checkout/cart" },
+    { "place": "train", "kind": "Tickets", "url": "https://dsvn.vn/" },
+    { "place": "flight", "kind": "Tickets", "url": "https://www.vietjetair.com/" },
+    { "place": "event", "kind": "Tickets", "url": "https://ticketbox.vn/" }
+  ]
+}

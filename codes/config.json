@@ -1,0 +1,12 @@
+{
+  "_note": "The codes task (plan Phase 7). cap: the most codes kept per marketplace, the ones ending soonest first; see README.md for why. pauseSeconds: the least time between two calls (the network answers 429 when called faster than about once a second).",
+  "pauseSeconds": 1.5,
+  "retryAfterSeconds": 10,
+  "retries": 5,
+  "pageSize": 50,
+  "utcOffsetHours": 7,
+  "markets": [
+    { "place": "shopee", "merchant": "shopee", "file": "codes-shopee.json", "cap": 1000 },
+    { "place": "tiki", "merchant": "tikivn", "file": "codes-tiki.json", "cap": 1000 }
+  ]
+}

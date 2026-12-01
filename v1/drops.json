@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "comment": "Lịch thả mã: the regular drop times, from the plan's hours (0h, 9h, 12h, 20h, 21h). The marketplaces may change them without notice. doubleDaysOnly: only on 1/1, 2/2 … 12/12.",
+  "drops": [
+    { "time": "00:00", "place": "shopee", "kind": "VoucherDrop" },
+    { "time": "09:00", "place": "lazada", "kind": "Freeship" },
+    { "time": "12:00", "place": "shopee", "kind": "MiddaySale" },
+    { "time": "20:00", "place": "shopee", "kind": "SitewideDiscount" },
+    { "time": "21:00", "place": "tiktokshop", "kind": "DiscountDrop" },
+    { "time": "00:00", "place": "lazada", "kind": "VoucherDrop", "doubleDaysOnly": true },
+    { "time": "00:00", "place": "tiktokshop", "kind": "VoucherDrop", "doubleDaysOnly": true },
+    { "time": "00:00", "place": "tiki", "kind": "VoucherDrop", "doubleDaysOnly": true }
+  ]
+}

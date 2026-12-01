@@ -1,0 +1,57 @@
+# The shops' discount codes for "Mã đang có", fetched every hour into v1/ and committed, so the static site serves
+# them. The key is the repository secret ACCESSTRADE_KEY, given to the fetch step only. The runner's own python3 runs
+# the scripts (standard library only), and the one action is pinned to a commit.
+name: Codes
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codes
+  cancel-in-progress: false
+
+jobs:
+  codes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Test the task
+        run: python3 -m unittest discover -s codes -p "test_*.py"
+
+      - name: Fetch the codes
+        id: fetch
+        continue-on-error: true
+        env:
+          ACCESSTRADE_KEY: ${{ secrets.ACCESSTRADE_KEY }}
+        run: python3 codes/fetch_codes.py
+
+      - name: Check the files as the app will
+        id: check
+        run: python3 check.py
+
+      - name: Commit what changed
+        if: steps.check.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v1
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+          else
+            git commit -m "Codes $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - name: Say a marketplace failed
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "A marketplace kept its old file; see the fetch step."
+          exit 1

@@ -1,0 +1,49 @@
+{
+  "version": 3,
+  "comment": "Each place: the public page its clock is measured on (Phase 0), and how its links are recognised. Patterns are regular expressions on the link's path; slug captures the item's name; Shopee's product pattern captures the shop's number, then the item's (\"/<slug>/<shop>/<item>\" is how a link shared from its app ends). affiliate: the affiliate network's campaign the owner was approved for on the place (plan Phase 7), blank until then (PHASE7-ID): links the user opens go through the network; never the timed open.",
+  "places": [
+    {
+      "key": "shopee",
+      "probeUrl": "https://shopee.vn/",
+      "domains": ["shopee.vn", "shp.ee"],
+      "shortDomains": ["shp.ee"],
+      "shortHosts": ["s.shopee.vn"],
+      "product": "^/[^/]+/(\\d+)/(\\d+)/?$|-i\\.(\\d+)\\.(\\d+)$",
+      "shop": "^/shop/\\d+",
+      "slug": "^/([^/]+)-i\\.\\d+\\.\\d+$",
+      "affiliate": ""
+    },
+    {
+      "key": "lazada",
+      "probeUrl": "https://www.lazada.vn/helpcenter/",
+      "domains": ["lazada.vn", "lzd.co"],
+      "shortDomains": ["lzd.co"],
+      "shortHosts": ["s.lazada.vn", "c.lazada.vn"],
+      "product": "^/products/.*-i\\d+(?:-s\\d+)?\\.html$",
+      "shop": "^/shop/[^/]+",
+      "slug": "^/products/(.+)-i\\d+(?:-s\\d+)?\\.html$",
+      "affiliate": ""
+    },
+    {
+      "key": "tiktokshop",
+      "probeUrl": "https://www.tiktok.com/",
+      "domains": ["tiktok.com"],
+      "shortHosts": ["vt.tiktok.com", "vm.tiktok.com"],
+      "product": "^/view/product/\\d+",
+      "shop": "^/@[^/]+/?$"
+    },
+    {
+      "key": "tiki",
+      "probeUrl": "https://tiki.vn/",
+      "domains": ["tiki.vn", "ti.ki"],
+      "shortDomains": ["ti.ki"],
+      "product": "-p\\d+\\.html$",
+      "shop": "^/cua-hang/[^/]+",
+      "slug": "^/([^/]+)-p\\d+\\.html$",
+      "affiliate": "7122757518956980443"
+    },
+    { "key": "train", "probeUrl": "https://dsvn.vn/", "domains": ["dsvn.vn"] },
+    { "key": "flight", "probeUrl": "https://www.vietjetair.com/", "domains": ["vietjetair.com"] },
+    { "key": "event", "probeUrl": "https://ticketbox.vn/", "domains": ["ticketbox.vn"] }
+  ]
+}
