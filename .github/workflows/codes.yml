@@ -53,5 +53,5 @@ jobs:
       - name: Say a marketplace failed
         if: steps.fetch.outcome == 'failure'
         run: |
-          echo "A marketplace kept its old file; see the fetch step."
+          echo "A marketplace kept its old file, or dropped codes whose link is off its domains; see the fetch step."
           exit 1

@@ -15,11 +15,34 @@ LIBRARY_KINDS = {"FlashSale", "VoucherWallet", "Vouchers", "HotDeals", "Cart", "
 DROP_KINDS = {"VoucherDrop", "Freeship", "MiddaySale", "SitewideDiscount", "DiscountDrop"}
 TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 DAY = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])")
+HOST = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 MAX_BYTES = 512 * 1024
 
 
 def https(url):
     return isinstance(url, str) and url.startswith("https://")
+
+
+def on_hosts(link, domains):
+    """Whether [link] opens one of [domains] or a subdomain of one: the app's rule (DataCheck.kt onHosts). Its host,
+    from "https://" to the first "/", "?" or "#", is letters, digits, "-" and "." only, in any case: a user ("…@"), a
+    port, "\\", "%" or a letter that is not ASCII is refused, so no reader of addresses can find another host in it."""
+    if not https(link):
+        return False
+    host = re.split(r"[/?#]", link[len("https://"):], maxsplit=1)[0]
+    if HOST.fullmatch(host) is None:
+        return False
+    host = host.lower()
+    return any(host == d.lower() or host.endswith("." + d.lower()) for d in domains)
+
+
+def hosts_of(places):
+    """Each place's domains in a places.json's data, by the place's key: what a link of the place must open."""
+    places = places.get("places") if isinstance(places, dict) else None
+    if not isinstance(places, list):
+        return {}
+    return {p["key"]: [d for d in p["domains"] if isinstance(d, str)] for p in places
+            if isinstance(p, dict) and isinstance(p.get("key"), str) and isinstance(p.get("domains"), list)}
 
 
 def check_places(data):
@@ -36,8 +59,11 @@ def check_places(data):
         keys.add(key)
         if not https(place.get("probeUrl")):
             errors.append(f"places[{i}]: probeUrl is not https")
-        if not isinstance(place.get("domains"), list) or not place["domains"]:
+        domains = place.get("domains")
+        if not isinstance(domains, list) or not domains:
             errors.append(f"places[{i}]: no domains")
+        elif not all(isinstance(d, str) and HOST.fullmatch(d) for d in domains):
+            errors.append(f"places[{i}]: a domain is not a host name like shopee.vn")
         affiliate = place.get("affiliate", "")
         if not isinstance(affiliate, str) or (affiliate and not affiliate.isalnum()):
             errors.append(f"places[{i}]: affiliate is not a campaign id (letters and digits) or blank")
@@ -52,18 +78,20 @@ def check_places(data):
     return errors
 
 
-def check_library(data):
+def check_library(data, hosts):
+    """Thư viện link's links, each opening on its place's domains ([hosts], from places.json)."""
     links = data.get("links")
     if not isinstance(links, list) or not links:
         return ["links: none"]
     errors = []
     for i, link in enumerate(links):
-        if not isinstance(link.get("place"), str) or not link["place"].strip():
+        place = link.get("place")
+        if not isinstance(place, str) or not place.strip():
             errors.append(f"links[{i}]: no place")
+        elif not on_hosts(link.get("url"), hosts.get(place, [])):
+            errors.append(f"links[{i}]: url is not https on a domain of {place} (places.json)")
         if link.get("kind") not in LIBRARY_KINDS:
             errors.append(f"links[{i}]: kind {link.get('kind')} unknown")
-        if not https(link.get("url")):
-            errors.append(f"links[{i}]: url is not https")
     return errors
 
 
@@ -88,8 +116,9 @@ def is_day(value):
     return isinstance(value, str) and DAY.fullmatch(value) is not None
 
 
-def check_code(code):
-    """One code of a codes file: its id, shop, code, last day and https link, and what it gives in a form the app reads."""
+def check_code(code, domains):
+    """One code of a codes file: its id, shop, code, last day, a link opening on its place's [domains], and what it
+    gives in a form the app reads."""
     errors = []
     for field in ("id", "shop", "code"):
         if not isinstance(code.get(field), str) or not code[field].strip():
@@ -98,8 +127,8 @@ def check_code(code):
         errors.append(f"end {code.get('end')} is not YYYY-MM-DD")
     if code.get("start") not in (None, "") and not is_day(code.get("start")):
         errors.append(f"start {code.get('start')} is not YYYY-MM-DD")
-    if not https(code.get("link")):
-        errors.append("link is not https")
+    if not on_hosts(code.get("link"), domains):
+        errors.append(f"link is not https on {', '.join(domains) or 'a domain of its place'}")
     if not any(k in code for k in ("pct", "cut", "desc")):
         errors.append("says nothing of what it gives (pct, cut or desc)")
     for field, low, high in (("pct", 1, 100), ("cut", 1, None), ("max", 1, None), ("min", 0, None)):
@@ -109,12 +138,15 @@ def check_code(code):
     return errors
 
 
-def check_codes(data):
-    """A marketplace's codes (Mã đang có, plan Phase 7); an empty list is a file with no codes yet. An older file's "wrap"
-    and each code's "aff" (the network's links, no longer written) are left unread, as the app leaves them."""
+def check_codes(data, hosts):
+    """A marketplace's codes (Mã đang có, plan Phase 7), their links on its domains ([hosts], from places.json); an
+    empty list is a file with no codes yet. An older file's "wrap" and each code's "aff" (the network's links, no longer
+    written) are left unread, as the app leaves them."""
     errors = []
-    if not isinstance(data.get("place"), str) or not data["place"].strip():
+    place = data.get("place")
+    if not isinstance(place, str) or not place.strip():
         errors.append("no place")
+    domains = hosts.get(place, []) if isinstance(place, str) else []
     codes = data.get("codes")
     if not isinstance(codes, list):
         return errors + ["codes: not a list"]
@@ -122,19 +154,29 @@ def check_codes(data):
         errors.append("codes with no updatedAt")
     ids = set()
     for i, code in enumerate(codes):
-        errors += [f"codes[{i}]: {e}" for e in check_code(code)]
+        errors += [f"codes[{i}]: {e}" for e in check_code(code, domains)]
         if code.get("id") in ids:
             errors.append(f"codes[{i}]: id {code.get('id')} twice")
         ids.add(code.get("id"))
     return errors
 
 
-CHECKS = {"places.json": check_places, "library.json": check_library, "drops.json": check_drops,
-          "codes-shopee.json": check_codes, "codes-tiki.json": check_codes}
+CHECKS = {"places.json": lambda data, hosts: check_places(data), "library.json": check_library,
+          "drops.json": lambda data, hosts: check_drops(data), "codes-shopee.json": check_codes,
+          "codes-tiki.json": check_codes}
+
+
+def read_hosts(folder):
+    """The domains of each place in [folder]'s places.json; none when it does not read (its own check says why)."""
+    try:
+        return hosts_of(json.load(open(os.path.join(folder, "places.json"), encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
 
 
 def main(folder):
     errors = []
+    hosts = read_hosts(folder)
     index_path = os.path.join(folder, "index.json")
     index = json.load(open(index_path, encoding="utf-8"))
     if index.get("schema") != SCHEMA:
@@ -159,7 +201,7 @@ def main(folder):
             errors.append(f"{name}: version {version} is not a whole number from 1")
         elif version != info.get("version"):
             errors.append(f"{name}: version {version}, the index says {info.get('version')}")
-        errors += [f"{name}: {e}" for e in CHECKS[name](data)]
+        errors += [f"{name}: {e}" for e in CHECKS[name](data, hosts)]
     for e in errors:
         print(e)
     print("all good" if not errors else f"{len(errors)} problem(s)")
