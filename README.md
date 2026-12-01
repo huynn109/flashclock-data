@@ -33,8 +33,9 @@ Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
 ## App tải thế nào
 
 - Địa chỉ gốc là hằng `DATA_BASE_URL` trong
-  `core/links/src/commonMain/kotlin/com/acme/flashclock/core/links/DataFiles.kt` (đánh dấu `PHASE6-ID`), là thư mục
-  `v1` trên trang tĩnh, không có `/` ở cuối. Để trống thì app chỉ dùng bản đi kèm, không tải gì.
+  `core/links/src/commonMain/kotlin/com/acme/flashclock/core/links/DataFiles.kt`:
+  `https://huynn109.github.io/flashclock-data/v1`, thư mục `v1` của trang GitHub Pages của kho này, không có `/` ở cuối.
+  Bản app đã phát hành giữ địa chỉ này mãi: tên tài khoản và tên kho không được đổi. App chỉ hỏi qua https.
 - Các tệp catalog: mỗi lần app mở (`AppStartup`), tối đa 12 giờ một lần. Tệp mã: mỗi lần mở màn Mã đang có, tối đa
   một giờ một lần (khoá riêng `data.codes.checkedAt`). Mỗi lần: tải `index.json`; với mỗi tệp có `version` lớn hơn cả
   bản đi kèm lẫn bản đã giữ thì tải tệp, kiểm tra (`DataCheck.kt`, cùng luật với `check.py`), version trong tệp phải
@@ -42,6 +43,14 @@ Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
 - Tệp không tải được, quá 512 KB, sai luật hay lệch version thì bỏ qua: app giữ bản đã có, hoặc dùng bản đi kèm.
 - Lần đọc sau (`CatalogRepository`, `CodeRepository`) lấy bản mới hơn trong hai bản: bản đã giữ và bản đi kèm.
 - Chỉ HTTPS.
+
+## Luật link
+
+Mỗi link trong tệp (link của Thư viện link, link của mỗi mã) phải mở trên một tên miền của sàn đó (`domains` trong
+`places.json`) hay một tên miền con của nó. Phần host, từ `https://` tới dấu `/`, `?` hay `#` đầu tiên, chỉ được có
+chữ, số, `-` và `.` (hoa thường như nhau). Link có tên người dùng (`…@`), cổng (`:443`), `\`, `%` hay chữ không phải
+ASCII ở phần đó bị từ chối, để không trình đọc địa chỉ nào hiểu ra một host khác. Mỗi tên miền trong `domains` phải là
+một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đúng luật này: tệp có một link sai là tệp hỏng.
 
 ## Mã giảm giá (Phase 7)
 
@@ -52,6 +61,9 @@ Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
   câu của shop ở `desc`. `link` giữ đúng như API trả (cả `ref=sansandeals`). Tệp không mang link affiliate: `aff_link`
   của API mở ra trang 404 khi chiến dịch của sàn chưa được duyệt, nên app tự gắn khi người dùng mở, theo đúng luật ở
   "Gắn link affiliate" dưới đây. Tệp cũ còn `wrap` (ở đầu tệp) và `aff` (ở mỗi mã) vẫn hợp lệ: app và `check.py` bỏ qua.
+- Mã có `link` sai "Luật link" ở trên bị bỏ trước tiên. Tác vụ in số mã bị bỏ của mỗi sàn, và lượt chạy báo đỏ để có
+  người xem lại, nhưng các mã còn lại vẫn được đăng. Đo ngày 2026-12-02: 5.061 mã Shopee và 86 mã Tiki, không mã nào
+  bị bỏ (mọi link nằm trên `shopee.vn` và `tiki.vn`).
 - Bỏ mã đã hết hạn (theo ngày Việt Nam) và mã trùng `id`, xếp theo ngày hết hạn, sớm nhất trước, giữ tối đa `cap` mã
   mỗi sàn (`codes/config.json`). Lần chạy của một sàn lỗi thì giữ nguyên tệp cũ của sàn đó.
 - **Vì sao `cap` là 1.000:** lần chạy thật ngày 2026-12-01 lấy được 3.850 mã Shopee và 101 mã Tiki. Mỗi mã khoảng
@@ -60,9 +72,10 @@ Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
   làm lại, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại trước khi tăng `cap`.
 - Nguồn mã nằm sau lớp `CodeSource`: thêm mạng khác là thêm một lớp, tệp app đọc giữ nguyên.
 - Khoá chỉ đọc từ biến môi trường `ACCESSTRADE_KEY` (secret của kho), không in ra, không ghi vào tệp nào.
-- Thử: `python3 -m unittest discover -s codes -p "test_*.py"` (trang mẫu, 429, lỗi thì giữ tệp cũ, lọc, đọc mô tả).
+- Thử: `python3 -m unittest discover -s codes -p "test_*.py"` (trang mẫu, 429, lỗi thì giữ tệp cũ, lọc, đọc mô tả,
+  luật link).
 - Workflow `codes.yml` chạy lúc phút 17 mỗi giờ: chạy test, lấy mã, chạy `check.py`, commit thư mục `v1` nếu có đổi.
-  Một sàn lỗi thì lượt chạy báo đỏ nhưng sàn kia vẫn được đăng.
+  Một sàn lỗi, hay bỏ mã vì link, thì lượt chạy báo đỏ nhưng những gì qua được vẫn được đăng.
 
 ## Gắn link affiliate (Phase 7)
 

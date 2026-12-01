@@ -1,9 +1,12 @@
 """Tests of the codes task with made-up answers of the network: pages, 429, failures that keep the old file, the codes
-kept, what a code gives, the plain links kept. Standard library only. Run from the data repository's root:
+kept, what a code gives, the plain links kept, the links held to their marketplace's domains (check.py's rule, which
+the task uses too). Standard library only. Run from the data repository's root:
 
     python3 -m unittest discover -s codes -p "test_*.py"
 """
+import contextlib
 import datetime
+import io
 import json
 import os
 import shutil
@@ -21,10 +24,14 @@ import fetch_codes as fc  # noqa: E402
 
 NOW = datetime.datetime(2026, 12, 1, 3, 0, tzinfo=datetime.timezone.utc)  # 10:00 in Vietnam
 WRAP = "https://go.isclix.com/deep_link/123?url="
+PLACES = {"version": 1,
+          "places": [{"key": "shopee", "probeUrl": "https://shopee.vn/", "domains": ["shopee.vn", "shp.ee"]}]}
+HOSTS = check.hosts_of(PLACES)
 
 
-def offer(n, end="2026-12-05", shop="Shop", words="Giảm 15%-tối đa 50,000 VNĐ cho đơn tối thiểu 150,000 VNĐ"):
-    link = f"https://shopee.vn/search?promotionId={n}&voucherCode=C{n}"
+def offer(n, end="2026-12-05", shop="Shop", words="Giảm 15%-tối đa 50,000 VNĐ cho đơn tối thiểu 150,000 VNĐ",
+          link=None):
+    link = link or f"https://shopee.vn/search?promotionId={n}&voucherCode=C{n}"
     return {
         "id": f"shopee-{n}", "name": f"[{shop} {n}]-{words}", "start_time": "2026-11-30", "end_time": end,
         "coupons": [{"coupon_code": f"C{n}", "coupon_desc": words}],
@@ -55,12 +62,14 @@ def config(cap=100):
 
 
 class Folder:
-    """A data folder like v1/: the index, and one old codes file."""
+    """A data folder like v1/: the index, the places, and one old codes file."""
 
     def __enter__(self):
         self.path = tempfile.mkdtemp()
         with open(os.path.join(self.path, "index.json"), "w") as f:
             json.dump({"schema": 1, "files": {"codes-shopee.json": {"version": 4}}}, f)
+        with open(os.path.join(self.path, "places.json"), "w") as f:
+            json.dump(PLACES, f)
         self.old = {"version": 4, "updatedAt": "2026-11-30T00:00:00Z", "place": "shopee", "codes": []}
         with open(os.path.join(self.path, "codes-shopee.json"), "w") as f:
             json.dump(self.old, f)
@@ -107,7 +116,7 @@ class FetchTest(unittest.TestCase):
             self.assertEqual(5, data["version"])
             self.assertEqual("2026-12-01T03:00:00Z", data["updatedAt"])
             self.assertEqual(5, folder.read("index.json")["files"]["codes-shopee.json"]["version"])
-            self.assertEqual([], check.check_codes(data))
+            self.assertEqual([], check.check_codes(data, HOSTS))
 
 
 class KeptTest(unittest.TestCase):
@@ -155,7 +164,46 @@ class LinkTest(unittest.TestCase):
     def test_an_older_file_with_wrap_and_aff_still_passes_the_check(self):
         code = {**fc.codes_of(offer(1))[0], "aff": offer(1)["aff_link"]}
         old = {"version": 3, "updatedAt": "2026-11-30T00:00:00Z", "place": "shopee", "wrap": WRAP, "codes": [code]}
-        self.assertEqual([], check.check_codes(old))
+        self.assertEqual([], check.check_codes(old, HOSTS))
+
+    def test_a_code_whose_link_is_off_its_marketplaces_domains_is_dropped_counted_and_fails_the_run(self):
+        offers = [offer(1), offer(2, link="https://shopee.vn@evil.example/x"), offer(3, link="https://evilshopee.vn/")]
+        with Folder() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            failed = fc.run(Network([(200, offers, {}), (200, [], {})]).source(), config(), folder.path, NOW)
+            data = folder.read("codes-shopee.json")
+        self.assertEqual(["shopee"], failed)
+        self.assertEqual(["shopee-1"], [c["id"] for c in data["codes"]])
+        self.assertEqual([], check.check_codes(data, HOSTS))
+        self.assertIn("shopee: 3 fetched, 2 dropped", out.getvalue())
+
+
+class HostTest(unittest.TestCase):
+    """The rule check.py and the app (DataCheck.kt) hold every link to: https on a place's domains, a plain host."""
+
+    def test_a_link_opens_its_places_domains_only_through_a_plain_host(self):
+        on = ["https://shopee.vn/search?voucherCode=A&ref=sansandeals", "https://s.shopee.vn/abc", "https://shp.ee/abc",
+              "https://SHOPEE.VN/x", "https://shopee.vn", "https://shopee.vn?ref=sansandeals"]
+        off = ["https://shopee.vn.evil.example/x", "https://evilshopee.vn/x", "https://shopee.vn@evil.example/x",
+               "https://shopee.vn\uff20evil.example/x", "https://evil.example\\@shopee.vn/x",
+               "https://evil.example\\.shopee.vn/x", "https://shopee.vn:443/x", "https:///evil.example/x",
+               "https://shop%65e.vn/x", "https://shopee.vn./x", "http://shopee.vn/x", None]
+        for link in on:
+            self.assertTrue(check.on_hosts(link, HOSTS["shopee"]), link)
+        for link in off:
+            self.assertFalse(check.on_hosts(link, HOSTS["shopee"]), link)
+
+    def test_a_file_with_a_link_off_its_places_domains_or_a_domain_that_is_no_host_fails_the_check(self):
+        code = fc.codes_of(offer(1, link="https://shopee.vn.evil.example/x"))[0]
+        codes = {"version": 2, "updatedAt": "2026-12-01T03:00:00Z", "place": "shopee", "codes": [code]}
+        self.assertEqual(["codes[0]: link is not https on shopee.vn, shp.ee"], check.check_codes(codes, HOSTS))
+        cart = {"place": "shopee", "kind": "Cart", "url": "https://shopee.vn/cart"}
+        self.assertEqual([], check.check_library({"links": [cart]}, HOSTS))
+        self.assertEqual(["links[0]: url is not https on a domain of shopee (places.json)"],
+                         check.check_library({"links": [{**cart, "url": "https://evilshopee.vn/cart"}]}, HOSTS))
+        self.assertEqual(1, len(check.check_library({"links": [{**cart, "place": "tiki"}]}, HOSTS)))
+        place = {**PLACES["places"][0], "domains": ["vn"]}
+        self.assertEqual(["places[0]: a domain is not a host name like shopee.vn"],
+                         check.check_places({"places": [place]}))
 
 
 if __name__ == "__main__":

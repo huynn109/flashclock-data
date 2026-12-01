@@ -8,6 +8,8 @@ Each code keeps: its id, the shop, the code, what it gives (a percentage or an a
 from the shop's words; those words only when they could not be read), the first and last day, and the shop's link as
 the API returns it (its "ref=" kept). No affiliate link: the app wraps a link itself, and only for a marketplace whose
 campaign is approved (places.json "affiliate"); the network's own aff_link opens a 404 for one that is not.
+A code whose link does not open on its marketplace's domains (places.json, the rule of check.py and the app) is
+dropped, the number dropped printed, and the run ends failed so someone looks; the other codes are still written.
 Expired codes and a code seen twice are left out; the rest go by their last day, the soonest first, at most "cap" of
 them (config.json). A marketplace whose fetch fails keeps its file as it was.
 
@@ -29,6 +31,9 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import check  # noqa: E402  (the repository's file check: one host rule for the task, the check and the app)
+
 API = "https://api.accesstrade.vn/v1/offers_informations"
 
 
@@ -186,11 +191,13 @@ def write_json(path, data):
 
 
 def run(source, config, folder, now=None):
-    """Fetches each marketplace and writes its file; returns the marketplaces that failed."""
+    """Fetches each marketplace and writes its file; returns the marketplaces that failed: they kept their old file, or
+    dropped codes whose link is off their domains."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     today = (now + datetime.timedelta(hours=config.get("utcOffsetHours", 7))).date().isoformat()
     index_path = os.path.join(folder, "index.json")
     index = json.load(open(index_path, encoding="utf-8"))
+    hosts = check.hosts_of(json.load(open(os.path.join(folder, "places.json"), encoding="utf-8")))
     failed = []
     for market in config["markets"]:
         try:
@@ -199,8 +206,13 @@ def run(source, config, folder, now=None):
             print(f"{market['place']}: kept the old file ({e})")
             failed.append(market["place"])
             continue
-        codes = kept(fetched, today, market["cap"])
-        print(f"{market['place']}: {len(fetched)} fetched")
+        domains = hosts.get(market["place"], [])
+        on_hosts = [c for c in fetched if check.on_hosts(c["link"], domains)]
+        dropped = len(fetched) - len(on_hosts)
+        print(f"{market['place']}: {len(fetched)} fetched, {dropped} dropped (link not on {', '.join(domains)})")
+        if dropped:
+            failed.append(market["place"])
+        codes = kept(on_hosts, today, market["cap"])
         version = index["files"].get(market["file"], {}).get("version", 0) + 1
         data = {
             "version": version,
