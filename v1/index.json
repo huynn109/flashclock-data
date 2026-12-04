@@ -4,7 +4,7 @@
     "places.json": { "version": 3 },
     "library.json": { "version": 1 },
     "drops.json": { "version": 1 },
-    "codes-shopee.json": { "version": 5 },
-    "codes-tiki.json": { "version": 5 }
+    "codes-shopee.json": { "version": 6 },
+    "codes-tiki.json": { "version": 6 }
   }
 }
