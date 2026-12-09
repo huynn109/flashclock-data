@@ -4,9 +4,9 @@ The codes workflow's first check (.github/workflows/codes.yml). GitHub starts sc
 the workflow has a slot every 15 minutes, and this check ends a run within seconds when the task fetched or tried less
 than 50 minutes ago. AccessTrade is then called about once an hour however many slots GitHub runs. The check keeps the
 newest of these times: the "updatedAt" of each codes file in v1/ (the time the app shows as "Cập nhật"), and the time
-of the last commit when the task made it ("Codes …"; a run that publishes nothing commits "Codes tried …"). It leaves
-out a time it cannot read and one more than 5 minutes ahead of the clock; with none left, the run fetches. It uses no
-network, no key, and only the standard library. Run from the data repository's root:
+of the last commit when the task made it ("Codes <time>"; a run that publishes nothing commits "Codes tried <time>").
+It leaves out a time it cannot read and one more than 5 minutes ahead of the clock; with none left, the run fetches. It
+uses no network, no key, and only the standard library. Run from the data repository's root:
 
     python3 codes/fresh.py [--dir v1] [--config codes/config.json] [--minutes 50]
 
@@ -16,12 +16,14 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = datetime.timezone.utc
 AHEAD = datetime.timedelta(minutes=5)
+TASK_COMMIT = re.compile(r"Codes (tried )?\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z")
 
 
 def file_time(path):
@@ -35,13 +37,13 @@ def file_time(path):
 
 
 def commit_time(folder, run=subprocess.run):
-    """The time of the last commit of the repository holding [folder] when the task made it ("Codes …"); None for
-    another commit, or when git cannot tell."""
+    """The time of the last commit of the repository holding [folder] when the task made it (a subject exactly as the
+    workflow writes it, [TASK_COMMIT]); None for another commit, or when git cannot tell."""
     try:
         out = run(["git", "-C", folder, "log", "-1", "--format=%ct %s"], capture_output=True, text=True, timeout=10,
                   check=True).stdout
         seconds, subject = out.strip().split(" ", 1)
-        return datetime.datetime.fromtimestamp(int(seconds), UTC) if subject.startswith("Codes ") else None
+        return datetime.datetime.fromtimestamp(int(seconds), UTC) if TASK_COMMIT.fullmatch(subject) else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 

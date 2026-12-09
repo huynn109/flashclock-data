@@ -51,9 +51,9 @@ class Git:
         return subprocess.CompletedProcess(args, 0, stdout=self.line + "\n")
 
 
-def check(files, line=None, output=True):
-    """fresh.main at NOW on a folder holding [files] (name: text) for the markets shopee and tiki, the last commit
-    [line]: (its exit code, what it wrote to GITHUB_OUTPUT, what it printed)."""
+def check(files, line=None, output=True, more=()):
+    """fresh.main at NOW, with the arguments [more], on a folder holding [files] (name: text) for the markets shopee
+    and tiki, the last commit [line]: (its exit code, what it wrote to GITHUB_OUTPUT, what it printed)."""
     folder = tempfile.mkdtemp()
     try:
         for name, text in files.items():
@@ -68,7 +68,7 @@ def check(files, line=None, output=True):
         with mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(printed):
             if not output:
                 os.environ.pop("GITHUB_OUTPUT", None)
-            code = fresh.main(["--dir", folder, "--config", config], now=NOW, run=Git(line))
+            code = fresh.main(["--dir", folder, "--config", config, *more], now=NOW, run=Git(line))
         written = open(target, encoding="utf-8").read() if os.path.exists(target) else None
         return code, written, printed.getvalue()
     finally:
@@ -81,6 +81,10 @@ class FreshTest(unittest.TestCase):
         code, written, printed = check({"codes-shopee.json": codes(50), "codes-tiki.json": codes(50)})
         self.assertEqual((code, written), (0, "fresh=false\n"))
         self.assertIn("50 minutes ago: fetching", printed)
+
+    def test_minutes_sets_how_long_the_codes_count_as_fresh(self):
+        self.assertEqual(check({"codes-tiki.json": codes(9)}, more=["--minutes", "10"])[1], "fresh=true\n")
+        self.assertEqual(check({"codes-tiki.json": codes(10)}, more=["--minutes", "10"])[1], "fresh=false\n")
 
     def test_the_newest_marketplace_counts_so_one_failing_does_not_fetch_at_every_slot(self):
         self.assertEqual(check({"codes-shopee.json": codes(900), "codes-tiki.json": codes(10)})[1], "fresh=true\n")
@@ -95,6 +99,8 @@ class FreshTest(unittest.TestCase):
         old = {"codes-shopee.json": codes(900), "codes-tiki.json": codes(900)}
         self.assertEqual(check(old, commit(1, "Raise the codes cap"))[1], "fresh=false\n")
         self.assertEqual(check(old, commit(1, "Codesign the files"))[1], "fresh=false\n")
+        self.assertEqual(check(old, commit(1, "Codes file fix"))[1], "fresh=false\n")
+        self.assertEqual(check(old, commit(1, "Codes tried 2026-12-09T20:59Z by hand"))[1], "fresh=false\n")
 
     def test_a_time_that_cannot_be_read_or_is_ahead_of_the_clock_is_left_out_and_with_none_left_the_run_fetches(self):
         unread = {
