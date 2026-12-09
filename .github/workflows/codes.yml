@@ -72,10 +72,13 @@ jobs:
           else
             git commit -m "Codes $when"
           fi
-          git push
+          # A push to the branch while this run fetched makes the push fail: take that commit and push once more. A push
+          # that still fails leaves no "Codes" commit, so the next slots fetch again, 4 an hour at most, until it works.
+          git push || { git pull --rebase --quiet && git push; }
 
-      - name: Say a marketplace failed
+      - name: Say the fetch failed
         if: steps.fetch.outcome == 'failure'
         run: |
-          echo "A marketplace kept its old file, or dropped codes whose link is off its domains; see the fetch step."
+          echo "A marketplace kept its old file or dropped codes whose link is off its domains, or the task did not run"
+          echo "at all (for example without the key); see the fetch step."
           exit 1

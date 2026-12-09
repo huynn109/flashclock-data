@@ -84,7 +84,10 @@ một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đú
 - Một lượt lấy mã chạy test, lấy mã, chạy `check.py`, rồi commit thư mục `v1` ("Codes <giờ>"). Một sàn lỗi, hay bỏ mã
   vì link, thì lượt chạy báo đỏ nhưng những gì qua được vẫn được đăng. Lượt không đăng được gì (mọi sàn đều lỗi, hoặc
   tệp không qua `check.py`) vẫn để lại một commit rỗng "Codes tried <giờ>", để các khung sau cũng chờ như sau một lần
-  lấy được mã.
+  lấy được mã. Bước dừng sớm chỉ tính commit có đúng hai dạng tên này.
+- Có người push lên nhánh trong lúc tác vụ đang lấy mã thì lần push của tác vụ bị từ chối; nó kéo commit kia về rồi push
+  lại một lần. Vẫn không push được (ví dụ một luật mới của kho chặn bot) thì lượt chạy báo đỏ, không commit nào của tác
+  vụ vào kho, và các khung sau lấy mã lại cho tới khi push được: nhiều nhất 4 lần một giờ, khoảng 400 lượt gọi API.
 - **Vì sao 15 phút một khung:** GitHub chạy lịch hẹn giờ trễ, có khi bỏ hẳn. Đo từ 2026-12-02 tới 2026-12-09, lịch cũ
   `17 * * * *` (mỗi giờ một lần) chỉ chạy 15 lần trong 8 ngày: ngày đầu không lần nào, sau đó 1 tới 4 lần một ngày,
   mỗi lần trễ tới 58 phút so với khung. Hai lần lấy mã thường cách nhau khoảng 9 giờ, có lần 27 giờ, nên mã trong app
