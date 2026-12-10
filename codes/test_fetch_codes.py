@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 import check  # noqa: E402
 import fetch_codes as fc  # noqa: E402
+import fresh  # noqa: E402
 
 NOW = datetime.datetime(2026, 12, 1, 3, 0, tzinfo=datetime.timezone.utc)  # 10:00 in Vietnam
 WRAP = "https://go.isclix.com/deep_link/123?url="
@@ -115,6 +116,8 @@ class FetchTest(unittest.TestCase):
             data = folder.read("codes-shopee.json")
             self.assertEqual(5, data["version"])
             self.assertEqual("2026-12-01T03:00:00Z", data["updatedAt"])
+            # The workflow's first check reads the same time back (codes/fresh.py).
+            self.assertEqual(NOW, fresh.file_time(os.path.join(folder.path, "codes-shopee.json")))
             self.assertEqual(5, folder.read("index.json")["files"]["codes-shopee.json"]["version"])
             self.assertEqual([], check.check_codes(data, HOSTS))
 

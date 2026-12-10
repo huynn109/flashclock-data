@@ -2,7 +2,8 @@
 """
 The shops' discount codes for "Mã đang có" (plan Phase 7): fetched from the affiliate network, one file per
 marketplace in v1/ (codes-shopee.json, codes-tiki.json), each with the time it was made, and v1/index.json's versions
-raised so the app takes them. The data repository's workflow runs it every hour (.github/workflows/codes.yml).
+raised so the app takes them. The data repository's workflow runs it about once an hour (.github/workflows/codes.yml,
+which ends a run early when codes/fresh.py finds the last fetch or try less than 50 minutes old).
 
 Each code keeps: its id, the shop, the code, what it gives (a percentage or an amount, its most, the least order, read
 from the shop's words; those words only when they could not be read), the first and last day, and the shop's link as

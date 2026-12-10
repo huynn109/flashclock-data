@@ -11,10 +11,10 @@ không cần ra bản app mới. Kho này công khai: không đưa khoá, mật 
 | `v1/places.json` | Các sàn: trang để đo giờ của sàn, tên miền, mẫu nhận dạng link, mã chiến dịch affiliate |
 | `v1/library.json` | Thư viện link: các link có sẵn của từng sàn |
 | `v1/drops.json` | Lịch thả mã: các khung giờ thường lệ |
-| `v1/codes-shopee.json`, `v1/codes-tiki.json` | Mã đang có: mã giảm giá của shop, mỗi giờ tác vụ ghi lại |
+| `v1/codes-shopee.json`, `v1/codes-tiki.json` | Mã đang có: mã giảm giá của shop, tác vụ ghi lại khoảng mỗi giờ |
 | `check.py` | Kiểm tra các tệp theo đúng luật app dùng khi nhận tệp |
-| `codes/` | Tác vụ lấy mã: `fetch_codes.py`, `config.json`, `test_fetch_codes.py` |
-| `.github/workflows/codes.yml` | Lịch chạy tác vụ mỗi giờ |
+| `codes/` | Tác vụ lấy mã: `fetch_codes.py`, `config.json`, `fresh.py` (bước dừng sớm), và test của chúng |
+| `.github/workflows/codes.yml` | Lịch chạy tác vụ: một khung mỗi 15 phút, lấy mã khoảng mỗi giờ một lần |
 
 Bản đi kèm app nằm trong kho của app, ở `core/links/src/commonMain/composeResources/files`. Các tệp catalog trùng với `v1`; tệp mã đi kèm
 app luôn rỗng (app không mang mã thật: mã hết hạn sau vài ngày).
@@ -68,14 +68,30 @@ một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đú
   mỗi sàn (`codes/config.json`). Lần chạy của một sàn lỗi thì giữ nguyên tệp cũ của sàn đó.
 - **Vì sao `cap` là 1.000:** lần chạy thật ngày 2026-12-01 lấy được 3.850 mã Shopee và 101 mã Tiki. Mỗi mã khoảng
   320 byte (gần nửa là link), 1.000 mã Shopee là 323 KB, dưới giới hạn 512 KB mỗi tệp của app, và app giữ tệp trong
-  bộ nhớ cài đặt của máy. Trang tĩnh nén khi gửi nên lượt tải nhỏ hơn nhiều. Danh sách xếp theo ngày hết hạn, mỗi giờ
-  làm lại, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại trước khi tăng `cap`.
+  bộ nhớ cài đặt của máy. Trang tĩnh nén khi gửi nên lượt tải nhỏ hơn nhiều. Danh sách xếp theo ngày hết hạn và được
+  làm lại khoảng mỗi giờ một lần, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại
+  trước khi tăng `cap`.
 - Nguồn mã nằm sau lớp `CodeSource`: thêm mạng khác là thêm một lớp, tệp app đọc giữ nguyên.
 - Khoá chỉ đọc từ biến môi trường `ACCESSTRADE_KEY` (secret của kho), không in ra, không ghi vào tệp nào.
 - Thử: `python3 -m unittest discover -s codes -p "test_*.py"` (trang mẫu, 429, lỗi thì giữ tệp cũ, lọc, đọc mô tả,
-  luật link).
-- Workflow `codes.yml` chạy lúc phút 17 mỗi giờ: chạy test, lấy mã, chạy `check.py`, commit thư mục `v1` nếu có đổi.
-  Một sàn lỗi, hay bỏ mã vì link, thì lượt chạy báo đỏ nhưng những gì qua được vẫn được đăng.
+  luật link, khi nào lượt chạy dừng sớm).
+- Workflow `codes.yml` có một khung chạy mỗi 15 phút, ở phút 4, 19, 34 và 49, tránh đầu giờ là lúc GitHub bận nhất.
+  Bước đầu tiên sau checkout (`codes/fresh.py`) xem lần lấy hay thử mã gần nhất cách đây bao lâu. Nó đọc `updatedAt`
+  của các tệp mã (cũng là giờ app ghi ở dòng "Cập nhật") và giờ của commit cuối, nếu commit đó do tác vụ tạo. Chưa tới
+  50 phút thì lượt chạy dừng sau vài giây và báo xanh. Nhờ bước này, AccessTrade chỉ bị gọi khoảng mỗi giờ một lần dù
+  GitHub chạy bao nhiêu khung; bản thân bước này không gọi mạng và không dùng khoá. Lượt chạy bằng tay (Run workflow)
+  thì luôn lấy mã.
+- Một lượt lấy mã chạy test, lấy mã, chạy `check.py`, rồi commit thư mục `v1` ("Codes <giờ>"). Một sàn lỗi, hay bỏ mã
+  vì link, thì lượt chạy báo đỏ nhưng những gì qua được vẫn được đăng. Lượt không đăng được gì (mọi sàn đều lỗi, hoặc
+  tệp không qua `check.py`) vẫn để lại một commit rỗng "Codes tried <giờ>", để các khung sau cũng chờ như sau một lần
+  lấy được mã. Bước dừng sớm chỉ tính commit có đúng hai dạng tên này.
+- Có người push lên nhánh trong lúc tác vụ đang lấy mã thì lần push của tác vụ bị từ chối; nó kéo commit kia về rồi push
+  lại một lần. Vẫn không push được (ví dụ một luật mới của kho chặn bot) thì lượt chạy báo đỏ, không commit nào của tác
+  vụ vào kho, và các khung sau lấy mã lại cho tới khi push được: nhiều nhất 4 lần một giờ, khoảng 400 lượt gọi API.
+- **Vì sao 15 phút một khung:** GitHub chạy lịch hẹn giờ trễ, có khi bỏ hẳn. Đo từ 2026-12-02 tới 2026-12-09, lịch cũ
+  `17 * * * *` (mỗi giờ một lần) chỉ chạy 15 lần trong 8 ngày: ngày đầu không lần nào, sau đó 1 tới 4 lần một ngày,
+  mỗi lần trễ tới 58 phút so với khung. Hai lần lấy mã thường cách nhau khoảng 9 giờ, có lần 27 giờ, nên mã trong app
+  có lúc cũ hơn một ngày. Mỗi lượt lấy mã mất 5,5 tới 7 phút (đo trên 17 lượt).
 
 ## Gắn link affiliate (Phase 7)
 

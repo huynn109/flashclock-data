@@ -1,11 +1,18 @@
-# The shops' discount codes for "Mã đang có", fetched every hour into v1/ and committed, so the static site serves
-# them. The key is the repository secret ACCESSTRADE_KEY, given to the fetch step only. The runner's own python3 runs
-# the scripts (standard library only), and the one action is pinned to a commit.
+# The shops' discount codes for "Mã đang có", fetched about once an hour into v1/ and committed, so the static site
+# serves them. GitHub starts scheduled runs late or drops them: from 2026-12-02 to 2026-12-09 the hourly slot
+# "17 * * * *" started 15 runs in 8 days (none on the first day, then 1 to 4 a day), each up to 58 minutes after its
+# slot, and two fetches were usually about 9 hours apart, once 27. So the workflow has a slot every 15 minutes, away
+# from the busy start of the hour, and its first step after the checkout (codes/fresh.py) ends a run within seconds
+# when the task fetched or tried less than 50 minutes ago. That step reads the codes files' own time and the task's
+# last commit; it uses no network and no key. AccessTrade is then called about once an hour however many slots GitHub
+# runs. A run that publishes nothing still commits "Codes tried …", so the slots after a failure wait as well. A run
+# started by hand always fetches. The key is the repository secret ACCESSTRADE_KEY, given to the fetch step only. The
+# runner's own python3 runs the scripts (standard library only), and the one action is pinned to a commit.
 name: Codes
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -21,13 +28,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The branch's newest commit, not the one the run was queued on: a run that waited for the one before sees its
+      # commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+
+      - name: End early when the task ran less than 50 minutes ago
+        id: guard
+        if: github.event_name == 'schedule'
+        run: python3 codes/fresh.py
 
       - name: Test the task
+        if: steps.guard.outputs.fresh != 'true'
         run: python3 -m unittest discover -s codes -p "test_*.py"
 
       - name: Fetch the codes
         id: fetch
+        if: steps.guard.outputs.fresh != 'true'
         continue-on-error: true
         env:
           ACCESSTRADE_KEY: ${{ secrets.ACCESSTRADE_KEY }}
@@ -35,23 +53,32 @@ jobs:
 
       - name: Check the files as the app will
         id: check
+        if: steps.guard.outputs.fresh != 'true'
         run: python3 check.py
 
-      - name: Commit what changed
-        if: steps.check.outcome == 'success'
+      - name: Commit what changed, or that the task tried
+        if: ${{ !cancelled() && steps.fetch.outcome != 'skipped' }}
+        env:
+          CHECKED: ${{ steps.check.outcome }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add v1
+          when=$(date -u +%Y-%m-%dT%H:%MZ)
+          if [ "$CHECKED" = "success" ]; then git add v1; else git checkout -- v1; fi
           if git diff --cached --quiet; then
-            echo "nothing changed"
+            # Nothing to publish (every marketplace failed, or the files failed the check): the empty commit records
+            # the try, so codes/fresh.py makes the next slots wait as after a fetch.
+            git commit --allow-empty -m "Codes tried $when"
           else
-            git commit -m "Codes $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
+            git commit -m "Codes $when"
           fi
+          # A push to the branch while this run fetched makes the push fail: take that commit and push once more. A push
+          # that still fails leaves no "Codes" commit, so the next slots fetch again, 4 an hour at most, until it works.
+          git push || { git pull --rebase --quiet && git push; }
 
-      - name: Say a marketplace failed
+      - name: Say the fetch failed
         if: steps.fetch.outcome == 'failure'
         run: |
-          echo "A marketplace kept its old file, or dropped codes whose link is off its domains; see the fetch step."
+          echo "A marketplace kept its old file or dropped codes whose link is off its domains, or the task did not run"
+          echo "at all (for example without the key); see the fetch step."
           exit 1
