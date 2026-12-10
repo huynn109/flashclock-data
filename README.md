@@ -34,8 +34,10 @@ Tệp mã không sửa tay: tác vụ ghi lại chúng và tự tăng version.
 
 - Địa chỉ gốc là hằng `DATA_BASE_URL` trong
   `core/links/src/commonMain/kotlin/com/acme/flashclock/core/links/DataFiles.kt`:
-  `https://huynn109.github.io/flashclock-data/v1`, thư mục `v1` của trang GitHub Pages của kho này, không có `/` ở cuối.
-  Bản app đã phát hành giữ địa chỉ này mãi: tên tài khoản và tên kho không được đổi. App chỉ hỏi qua https.
+  `https://flashclock-data.tapglot.com/v1`, thư mục `v1` của trang GitHub Pages của kho này dưới tên miền riêng, không
+  có `/` ở cuối. Pages phát từ nhánh `main` (thư mục gốc), và tệp `CNAME` ở gốc kho giữ tên miền đó: xoá tệp là trang
+  mất tên miền. Bản app đã phát hành giữ địa chỉ này mãi và không theo chuyển hướng, nên tên miền phải luôn trỏ về trang
+  này. App chỉ hỏi qua https.
 - Các tệp catalog: mỗi lần app mở (`AppStartup`), tối đa 12 giờ một lần. Tệp mã: mỗi lần mở màn Mã đang có, tối đa
   một giờ một lần (khoá riêng `data.codes.checkedAt`). Mỗi lần: tải `index.json`; với mỗi tệp có `version` lớn hơn cả
   bản đi kèm lẫn bản đã giữ thì tải tệp, kiểm tra (`DataCheck.kt`, cùng luật với `check.py`), version trong tệp phải
