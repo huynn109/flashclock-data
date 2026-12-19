@@ -11,10 +11,10 @@ không cần ra bản app mới. Kho này công khai: không đưa khoá, mật 
 | `v1/places.json` | Các sàn: trang để đo giờ của sàn, tên miền, mẫu nhận dạng link, mã chiến dịch affiliate |
 | `v1/library.json` | Thư viện link: các link có sẵn của từng sàn |
 | `v1/drops.json` | Lịch thả mã: các khung giờ thường lệ |
-| `v1/codes-shopee.json`, `v1/codes-tiki.json` | Mã đang có: mã giảm giá của shop, tác vụ ghi lại khoảng mỗi giờ |
+| `v1/codes-shopee.json`, `v1/codes-tiki.json` | Mã đang có: mã giảm giá của shop, tác vụ ghi lại vài lần một ngày |
 | `check.py` | Kiểm tra các tệp theo đúng luật app dùng khi nhận tệp |
 | `codes/` | Tác vụ lấy mã: `fetch_codes.py`, `config.json`, `fresh.py` (bước dừng sớm), và test của chúng |
-| `.github/workflows/codes.yml` | Lịch chạy tác vụ: một khung mỗi 15 phút, lấy mã khoảng mỗi giờ một lần |
+| `.github/workflows/codes.yml` | Lịch chạy tác vụ: một khung mỗi 15 phút, nhưng GitHub chỉ chạy vài khung một ngày |
 
 Bản đi kèm app nằm trong kho của app, ở `core/links/src/commonMain/composeResources/files`. Các tệp catalog trùng với `v1`; tệp mã đi kèm
 app luôn rỗng (app không mang mã thật: mã hết hạn sau vài ngày).
@@ -71,8 +71,8 @@ một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đú
 - **Vì sao `cap` là 1.000:** lần chạy thật ngày 2026-12-01 lấy được 3.850 mã Shopee và 101 mã Tiki. Mỗi mã khoảng
   320 byte (gần nửa là link), 1.000 mã Shopee là 323 KB, dưới giới hạn 512 KB mỗi tệp của app, và app giữ tệp trong
   bộ nhớ cài đặt của máy. Trang tĩnh nén khi gửi nên lượt tải nhỏ hơn nhiều. Danh sách xếp theo ngày hết hạn và được
-  làm lại khoảng mỗi giờ một lần, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại
-  trước khi tăng `cap`.
+  làm lại vài lần một ngày, nên mã hết hạn sớm đi ra thì mã sau vào. Muốn nhiều hơn thì giảm trường giữ lại trước khi
+  tăng `cap`.
 - Nguồn mã nằm sau lớp `CodeSource`: thêm mạng khác là thêm một lớp, tệp app đọc giữ nguyên.
 - Khoá chỉ đọc từ biến môi trường `ACCESSTRADE_KEY` (secret của kho), không in ra, không ghi vào tệp nào.
 - Thử: `python3 -m unittest discover -s codes -p "test_*.py"` (trang mẫu, 429, lỗi thì giữ tệp cũ, lọc, đọc mô tả,
@@ -80,9 +80,9 @@ một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đú
 - Workflow `codes.yml` có một khung chạy mỗi 15 phút, ở phút 4, 19, 34 và 49, tránh đầu giờ là lúc GitHub bận nhất.
   Bước đầu tiên sau checkout (`codes/fresh.py`) xem lần lấy hay thử mã gần nhất cách đây bao lâu. Nó đọc `updatedAt`
   của các tệp mã (cũng là giờ app ghi ở dòng "Cập nhật") và giờ của commit cuối, nếu commit đó do tác vụ tạo. Chưa tới
-  50 phút thì lượt chạy dừng sau vài giây và báo xanh. Nhờ bước này, AccessTrade chỉ bị gọi khoảng mỗi giờ một lần dù
-  GitHub chạy bao nhiêu khung; bản thân bước này không gọi mạng và không dùng khoá. Lượt chạy bằng tay (Run workflow)
-  thì luôn lấy mã.
+  50 phút thì lượt chạy dừng sau vài giây và báo xanh. Nhờ bước này, AccessTrade bị gọi nhiều nhất khoảng mỗi giờ một
+  lần dù GitHub chạy bao nhiêu khung; bản thân bước này không gọi mạng và không dùng khoá. Lượt chạy bằng tay (Run
+  workflow) thì luôn lấy mã.
 - Một lượt lấy mã chạy test, lấy mã, chạy `check.py`, rồi commit thư mục `v1` ("Codes <giờ>"). Một sàn lỗi, hay bỏ mã
   vì link, thì lượt chạy báo đỏ nhưng những gì qua được vẫn được đăng. Lượt không đăng được gì (mọi sàn đều lỗi, hoặc
   tệp không qua `check.py`) vẫn để lại một commit rỗng "Codes tried <giờ>", để các khung sau cũng chờ như sau một lần
@@ -94,6 +94,11 @@ một tên host như `shopee.vn`. App (`DataCheck.kt`) và `check.py` giữ đú
   `17 * * * *` (mỗi giờ một lần) chỉ chạy 15 lần trong 8 ngày: ngày đầu không lần nào, sau đó 1 tới 4 lần một ngày,
   mỗi lần trễ tới 58 phút so với khung. Hai lần lấy mã thường cách nhau khoảng 9 giờ, có lần 27 giờ, nên mã trong app
   có lúc cũ hơn một ngày. Mỗi lượt lấy mã mất 5,5 tới 7 phút (đo trên 17 lượt).
+- **Lịch 15 phút chạy thật ra sao:** đếm từ 2026-12-10, ngày lịch này vào `main`, tới hết 2026-12-18 (ngày theo UTC),
+  GitHub chạy 21 lượt trong 9 ngày, 1 tới 5 lượt một ngày. 5 lượt báo đỏ: một lượt không nối được tới GitHub lúc
+  checkout nên không đăng gì; bốn lượt AccessTrade trả lỗi 500 hay 502 cho Shopee, nên tệp Shopee giữ bản cũ còn tệp
+  Tiki vẫn được đăng. Tệp Tiki được làm mới 20 lần, mỗi lần cách lần trước từ 3 tới hơn 21 giờ; tệp Shopee 16 lần,
+  cách từ 3 tới hơn 52 giờ. Vậy danh sách mã được làm mới vài lần một ngày, có lúc cách nhau hơn nửa ngày.
 
 ## Gắn link affiliate (Phase 7)
 
