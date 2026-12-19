@@ -2,11 +2,11 @@
 """
 The codes workflow's first check (.github/workflows/codes.yml). GitHub starts scheduled runs late or drops them, so
 the workflow has a slot every 15 minutes, and this check ends a run within seconds when the task fetched or tried less
-than 50 minutes ago. AccessTrade is then called about once an hour however many slots GitHub runs. The check keeps the
-newest of these times: the "updatedAt" of each codes file in v1/ (the time the app shows as "Cập nhật"), and the time
-of the last commit when the task made it ("Codes <time>"; a run that publishes nothing commits "Codes tried <time>").
-It leaves out a time it cannot read and one more than 5 minutes ahead of the clock; with none left, the run fetches. It
-uses no network, no key, and only the standard library. Run from the data repository's root:
+than 50 minutes ago. AccessTrade is then called at most about once an hour, however many slots GitHub runs. The check
+keeps the newest of these times: the "updatedAt" of each codes file in v1/ (the time the app shows as "Cập nhật"), and
+the time of the last commit when the task made it ("Codes <time>"; a run that publishes nothing commits
+"Codes tried <time>"). It leaves out a time it cannot read and one more than 5 minutes ahead of the clock; with none
+left, the run fetches. It uses no network, no key, and only the standard library. Run from the data repository's root:
 
     python3 codes/fresh.py [--dir v1] [--config codes/config.json] [--minutes 50]
 
