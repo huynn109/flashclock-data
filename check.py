@@ -24,7 +24,7 @@ def https(url):
 
 
 def on_hosts(link, domains):
-    """Whether [link] opens one of [domains] or a subdomain of one: the app's rule (DataCheck.kt onHosts). Its host,
+    """Whether [link] opens one of [domains] or a subdomain of one: the app's rule. Its host,
     from "https://" to the first "/", "?" or "#", is letters, digits, "-" and "." only, in any case: a user ("…@"), a
     port, "\\", "%" or a letter that is not ASCII is refused, so no reader of addresses can find another host in it."""
     if not https(link):

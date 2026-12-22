@@ -231,7 +231,7 @@ class LinkTest(unittest.TestCase):
 
 
 class HostTest(unittest.TestCase):
-    """The rule check.py and the app (DataCheck.kt) hold every link to: https on a place's domains, a plain host."""
+    """The rule check.py and the app hold every link to: https on a place's domains, a plain host."""
 
     def test_a_link_opens_its_places_domains_only_through_a_plain_host(self):
         on = ["https://shopee.vn/search?voucherCode=A&ref=sansandeals", "https://s.shopee.vn/abc", "https://shp.ee/abc",
